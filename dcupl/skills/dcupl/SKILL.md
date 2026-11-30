@@ -30,7 +30,9 @@ Keep `--no --` on every `npx` of the CLI: without it, npx downloads whatever npm
 - **Only the global is current** → use bare `dcupl`, not the `npx` form. The repo's `package.json` scripts (e.g. `npm run serve`) still hit the older local CLI — fine for `dcupl serve`, not for `dcupl app`.
 - **Both old** → tell the user; recommend `npm i -g @dcupl/cli@latest` (or upgrading the workspace dependency) and confirm `dcupl --version` prints 2.0.0 or newer afterwards. Don't try to work around it.
 
-**Local workflow runs need CLI 3.0.0 or newer.** `dcupl workflow dev`, `workflow run --local` and `workflow local` (see `references/workflows.md` → "Run locally") came with CLI 3.0.0, which needs Node `^24.22.1 || >=26.12.1`; on an older Node, npm warns at install (`EBADENGINE`), and the local runner starts only in Docker (`--docker`) or on another Node binary (`--node`).
+**CLI 3.0 and later need Node.js 24.22.1 or newer on Node 24, or 26.12.1 or newer** (`engines`: `^24.22.1 || >=26.12.1`), for every command. Node 20, 22 and 25 are no longer supported. So check `node -v` before you recommend `@latest`: on an older Node, such as Node 22 or a 24.x before 24.22.1, npm still installs the CLI and only prints a warning (`npm warn EBADENGINE`). Upgrade Node.js first, on the machine and in CI images, then install.
+
+**Local workflow runs need CLI 3.0.0 or newer.** `dcupl workflow dev`, `workflow run --local` and `workflow local` (see `references/workflows.md` → "Run locally") came with CLI 3.0.0. On a Node below that floor, the local runner starts only in Docker (`--docker`) or on another Node binary (`--node`).
 
 Unknown flags and subcommands on a current CLI fail loudly — `dcupl app query execute --queries …` returns `{"code":"UNKNOWN_OPTION", …}`, usually with a "Did you mean --query?" hint — so a mistyped flag errors rather than silently returning unfiltered data. If a command instead does nothing and exits 0, suspect an old CLI and re-check the version.
 
