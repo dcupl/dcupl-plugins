@@ -523,7 +523,7 @@ dcupl workflow local stop     # stop the runner; its workflows load again on the
 | Runtime limits | the project's | the defaults |
 | Runs | reported to console-api: `dcupl workflow local history [<key>]` lists them | not reported: `local history` lists the runner's own history, which is gone after a stop |
 
-Anonymous compiles are rate-limited per IP address. A workflow that reads `{{variables.x}}` from the project needs a logged-in compile, or `--var x=…`. Nodes that read a dcupl project (`dcupl-files`, `dcupl-api`, and a `dcupl-instance` without `loaderFetchOptions.baseUrl`) still compile anonymously, with a `NODE_NEEDS_PROJECT` warning that says to compile logged in.
+Anonymous compiles are rate-limited per IP address. A workflow that reads `{{variables.x}}` from the project needs a logged-in compile, or `--var x=…`. Nodes that read a dcupl project (`dcupl-files`, `dcupl-api`, and a `dcupl-instance` without `loaderFetchOptions.baseUrl`) still compile anonymously, with a `NODE_NEEDS_PROJECT` warning. Compiling logged in fixes that for `dcupl-files` and `dcupl-instance`, but not for `dcupl-api`, which never runs locally (see below), even though the warning text says it would.
 
 ### Node 24 or Docker
 
@@ -542,7 +542,7 @@ dcupl workflow local start --node /path/to/node   # npm mode on another Node 24 
 - **Secured triggers run without their key.** `run --local` authenticates with the local runner's own manager key, so a trigger with `auth` runs with no setup. To check the trigger's auth the way a deployed runner does, pass `--api-key <key>`: a wrong key answers 403, and that run keeps no data trace (no node data in the trace). Calling a trigger URL yourself (`curl`) needs the key in the `api-key` header: the local runner reads keys from headers only, never from the query string.
 - **A compile expires after 7 days.** A running `dev` compiles again 24 h before that. After expiry `run --local` fails with "The local compile of … expired" and the workflow's crons stop. Run `dcupl workflow dev <file>` to renew it. `local status` shows each expiry.
 - **Crons tick while the runner runs**, and that includes the time after `dev` has ended. Run a cron now with `run --local --trigger <cronNodeId>` (a cron run takes no body, so `--body` is ignored with a warning).
-- **`dcupl-api` nodes fail locally** ("The runner has no console-api credentials"): mail, run digests and run lists need a hosted runner.
+- **`dcupl-api` nodes never run locally, logged in or not.** The local runner is not connected to dcupl, so the node sends an error item to its `error` output: "The runner has no console-api credentials — the dcupl API node only works on a runner connected to dcupl (DCUPL_SETUP_URL)". Mail, run digests and run lists need a hosted runner.
 - **Open triggers are reachable by every user of this machine.** A request trigger without `auth` on `127.0.0.1` answers anyone logged in to the machine, as any localhost server does. On a shared machine, give the trigger `auth` or stop the runner when you are done.
 
 ### Console workflows: pull → dev → deploy → push
