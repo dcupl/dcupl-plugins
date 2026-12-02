@@ -54,12 +54,12 @@ link from `.claude/skills/dcupl`), and records it in `skills-lock.json`;
 Add `-g` to install it for your user instead of one project. Then the skill goes
 into `~/.agents/skills/dcupl` for all four agents (`-a claude-code` adds a link
 from `~/.claude/skills/dcupl`); nothing is written to `~/.cursor`, `~/.copilot`
-or `~/.gemini`. Codex, GitHub Copilot and Gemini CLI read `~/.agents/skills/`.
-For Cursor, install per project (without `-g`).
+or `~/.gemini`. Cursor, Codex, GitHub Copilot and Gemini CLI all read
+`~/.agents/skills/`.
 
 | Agent | `-a` | Project folder | User folder (`-g`) |
 | ----- | ---- | -------------- | ------------------ |
-| Cursor | `cursor` | `.agents/skills/` | install per project |
+| Cursor | `cursor` | `.agents/skills/` | `~/.agents/skills/` |
 | Codex | `codex` | `.agents/skills/` | `~/.agents/skills/` |
 | GitHub Copilot | `github-copilot` | `.agents/skills/` | `~/.agents/skills/` |
 | Gemini CLI | `gemini-cli` | `.agents/skills/` | `~/.agents/skills/` |
