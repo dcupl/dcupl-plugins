@@ -48,19 +48,24 @@ npx skills add dcupl/dcupl-plugins -a cursor -a codex -a github-copilot -a gemin
 
 This puts the skill into `.agents/skills/dcupl/` in your project, the folder
 Cursor, Codex, GitHub Copilot and Gemini CLI all read (`-a claude-code` adds a
-link from `.claude/skills/dcupl`), and records it in `skills-lock.json`. Add `-g`
-to install it for your user instead of one project; `npx skills update` pulls
-the latest version. The paths per agent:
+link from `.claude/skills/dcupl`), and records it in `skills-lock.json`;
+`npx skills update` pulls the latest version.
 
-| Agent | `-a` | Project | User (`-g`) |
-| ----- | ---- | ------- | ----------- |
-| Cursor | `cursor` | `.agents/skills/` | `~/.cursor/skills/` |
+Add `-g` to install it for your user instead of one project. Then the skill goes
+into `~/.agents/skills/dcupl` for all four agents (`-a claude-code` adds a link
+from `~/.claude/skills/dcupl`); nothing is written to `~/.cursor`, `~/.copilot`
+or `~/.gemini`. Codex, GitHub Copilot and Gemini CLI read `~/.agents/skills/`.
+For Cursor, install per project (without `-g`).
+
+| Agent | `-a` | Project folder | User folder (`-g`) |
+| ----- | ---- | -------------- | ------------------ |
+| Cursor | `cursor` | `.agents/skills/` | install per project |
 | Codex | `codex` | `.agents/skills/` | `~/.agents/skills/` |
-| GitHub Copilot | `github-copilot` | `.agents/skills/` | `~/.copilot/skills/` |
-| Gemini CLI | `gemini-cli` | `.agents/skills/` | `~/.gemini/skills/` |
+| GitHub Copilot | `github-copilot` | `.agents/skills/` | `~/.agents/skills/` |
+| Gemini CLI | `gemini-cli` | `.agents/skills/` | `~/.agents/skills/` |
 | Claude Code | `claude-code` | `.claude/skills/` | `~/.claude/skills/` |
 
-Other agents and their folders are in the `skills` CLI's
+Other agents are in the `skills` CLI's
 [agent list](https://github.com/vercel-labs/skills/blob/main/docs/agents.md).
 
 Without the CLI, copy the skill folder into your agent's skills folder:
