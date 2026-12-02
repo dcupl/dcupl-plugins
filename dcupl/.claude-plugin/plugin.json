@@ -5,5 +5,8 @@
     "name": "Dominik Strasser",
     "email": "dominik.strasser@dcupl.com"
   },
-  "license": "MIT"
+  "homepage": "https://docs.dcupl.com",
+  "repository": "https://github.com/dcupl/dcupl-plugins",
+  "license": "MIT",
+  "keywords": ["dcupl", "data-modeling", "workflows", "typescript", "sdk", "cli", "agent-skills"]
 }

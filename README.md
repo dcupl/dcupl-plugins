@@ -1,12 +1,22 @@
 # dcupl-plugins
 
-Claude Code plugin marketplace for the dcupl ecosystem.
+The dcupl skill for coding agents: Claude Code, Cursor, Codex, GitHub Copilot,
+Gemini CLI and every other agent that reads [Agent Skills](https://agentskills.io).
 
-This repo is a **plugin marketplace**: a catalog of one or more Claude Code
-plugins that teammates can install with the `/plugin` command. It works in both
-Claude Code (CLI) and the Claude desktop app.
+[dcupl](https://www.dcupl.com) is a TypeScript SDK, a CLI and a Console that
+give your app and your coding agent one typed model of your data. The `dcupl`
+skill teaches an agent to author data models, app-loader configs
+(`dcupl.lc.json`) and workflow templates, to query data through the `dcupl app`
+daemon or a deployed app's MCP tools, to write dcupl scripts and scripted
+endpoints, and to sync files with the dcupl cloud.
+
+This repo is also a **Claude Code plugin marketplace**: a catalog of one or more
+Claude Code plugins that install with the `/plugin` command, in Claude Code
+(CLI) and the Claude desktop app.
 
 ## Installation
+
+### Claude Code and the Claude app
 
 In Claude Code or the Claude app, run:
 
@@ -18,6 +28,55 @@ In Claude Code or the Claude app, run:
 The first command registers this marketplace; the second installs the `dcupl`
 plugin from it. After installing, the plugin's skills are available
 automatically (e.g. the `dcupl` skill triggers when you work in a dcupl repo).
+
+### Cursor, Codex, GitHub Copilot, Gemini CLI and other agents
+
+The skill is a plain [Agent Skills](https://agentskills.io) folder
+(`dcupl/skills/dcupl/`: `SKILL.md` plus `references/`), so any agent that reads
+skills can use it. The [`skills` CLI](https://github.com/vercel-labs/skills)
+installs it from this repo; in your project's root, run:
+
+```
+npx skills add dcupl/dcupl-plugins
+```
+
+It asks which agents to install for. To skip the questions, name them:
+
+```
+npx skills add dcupl/dcupl-plugins -a cursor -a codex -a github-copilot -a gemini-cli -y
+```
+
+This puts the skill into `.agents/skills/dcupl/` in your project, the folder
+Cursor, Codex, GitHub Copilot and Gemini CLI all read (`-a claude-code` adds a
+link from `.claude/skills/dcupl`), and records it in `skills-lock.json`. Add `-g`
+to install it for your user instead of one project; `npx skills update` pulls
+the latest version. The paths per agent:
+
+| Agent | `-a` | Project | User (`-g`) |
+| ----- | ---- | ------- | ----------- |
+| Cursor | `cursor` | `.agents/skills/` | `~/.cursor/skills/` |
+| Codex | `codex` | `.agents/skills/` | `~/.agents/skills/` |
+| GitHub Copilot | `github-copilot` | `.agents/skills/` | `~/.copilot/skills/` |
+| Gemini CLI | `gemini-cli` | `.agents/skills/` | `~/.gemini/skills/` |
+| Claude Code | `claude-code` | `.claude/skills/` | `~/.claude/skills/` |
+
+Other agents and their folders are in the `skills` CLI's
+[agent list](https://github.com/vercel-labs/skills/blob/main/docs/agents.md).
+
+Without the CLI, copy the skill folder into your agent's skills folder:
+
+```
+git clone --depth 1 https://github.com/dcupl/dcupl-plugins /tmp/dcupl-plugins
+mkdir -p .agents/skills
+cp -R /tmp/dcupl-plugins/dcupl/skills/dcupl .agents/skills/
+```
+
+### The docs, for agents
+
+The dcupl docs index themselves for agents at
+[docs.dcupl.com/llms.txt](https://docs.dcupl.com/llms.txt) (all pages in one
+file: [llms-full.txt](https://docs.dcupl.com/llms-full.txt)), and every docs
+page is also available as markdown: append `.md` to its URL.
 
 ## Available plugins
 
