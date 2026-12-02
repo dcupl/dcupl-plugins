@@ -1,6 +1,6 @@
 # dcupl — Workflow build / test / deploy
 
-This reference covers the full loop: authoring a `TemplateV3` file, validating it locally and remotely, exercising it against a dev runner, and deploying to production.
+This reference covers the full loop: authoring a `TemplateV3` file, validating it locally and remotely, exercising it against a dev runner or on this machine (`workflow dev` + `run --local`, see "Run locally"), and deploying to production.
 
 > **Schema first.** Before authoring any node, run `dcupl schemas get <NodeTypeConfig>` to read the exact field names. The schema is the source of truth for `config` field names — do not guess from memory.
 
@@ -385,7 +385,7 @@ A `TemplateV3` can carry sticky notes in `ui.notes[]` (sibling of `ui.positions`
 
 ## Build → validate → test → deploy loop
 
-> **The reliable loop in practice: edit → `dcupl workflow test` (deploy + run in one step) → read what it prints → edit again.** To vary the request body without redeploying, re-trigger the deployment with `dcupl workflow run <key> --runner <uid> --body '<json>'`. Both print the run's execution id, the per-node trace and the workflow's response body (`--json`: the trace plus a `response` field), so you don't need `curl` to see what a run answered (see "Reading a trace"). Two gotchas: (1) `deploy` and `test` wait for the runner's hot-swap by default (`--wait`, up to `--swap-timeout` 30000 ms) and `test` only triggers once the swap is confirmed — but with `--no-wait` a trigger fired right after `deploy` can still hit the *previous* deployment, so if a fix seems ignored, drop `--no-wait` or re-trigger before concluding the code is wrong; (2) `deploy`/`test` send your local file, but they do NOT sync it to the console — run `dcupl files push` separately to keep the cloud copy current.
+> **The reliable loop in practice: edit → `dcupl workflow test` (deploy + run in one step) → read what it prints → edit again.** To vary the request body without redeploying, re-trigger the deployment with `dcupl workflow run <key> --runner <uid> --body '<json>'`. Both print the run's execution id, the per-node trace and the workflow's response body (`--json`: the trace plus a `response` field), so you don't need `curl` to see what a run answered (see "Reading a trace"). Two gotchas: (1) `deploy` and `test` wait for the runner's hot-swap by default (`--wait`, up to `--swap-timeout` 30000 ms) and `test` only triggers once the swap is confirmed — but with `--no-wait` a trigger fired right after `deploy` can still hit the *previous* deployment, so if a fix seems ignored, drop `--no-wait` or re-trigger before concluding the code is wrong; (2) `deploy`/`test` send your local file, but they do NOT sync it to the console — run `dcupl files push` separately to keep the cloud copy current. **No runner to test on, or no account?** Run the same loop on this machine: `dcupl workflow dev <file> --once` → `dcupl workflow run <key> --local` (see "Run locally" below).
 
 ### 1. Author the workflow file
 
@@ -432,7 +432,7 @@ Prints a table: `uid`, `runnerKey`, `type`, `url`, `health` (a live probe of the
 
 ### 5. Test — deploy to dev runner and exercise
 
-> **Deploy-to-test reality:** `dcupl workflow test` deploys the workflow to the given runner before running it. There is no local executor, no draft state, and no sandbox mode. The run itself goes through the Console API, which calls the runner for you. **A live runner is required.**
+> **Deploy-to-test reality:** `dcupl workflow test` deploys the workflow to the given runner before running it. `test` has no local mode, no draft state, and no sandbox mode. The run itself goes through the Console API, which calls the runner for you. **A live runner is required.** To run a workflow without one, use the local runner instead (`workflow dev` + `run --local`, see "Run locally").
 
 #### Full-run (exercise the trigger-request path):
 
@@ -482,6 +482,89 @@ dcupl workflow list   # deployed workflows + their UIDs (NOT `runners` — that 
 dcupl workflow undeploy --id <workflowUid>
 # or skip confirm:
 dcupl workflow undeploy --id <workflowUid> --yes
+```
+
+---
+
+## Run locally — `workflow dev` and `run --local`
+
+A v3 workflow also runs on this machine, with no runner to deploy to. `dcupl workflow dev <file>` compiles the template through console-api (the same compile a deploy does), loads it into a **local workflow runner** on `127.0.0.1`, and loads it again on every save of the file. `dcupl workflow run <key> --local` runs it there and prints what `workflow run` prints: the execution id, the per-node trace and the response body (`--json`: the trace plus `response`; see "Reading a trace"). console-api is not called for the run. Use it to build and debug a workflow before deploying it, and when the user has no dcupl account (no account → an anonymous compile, below). Deploy with steps 3–6 above once it works.
+
+**Needs** CLI 3.0.0 or newer (an older CLI answers `workflow dev` with "Did you mean …?" and `run --local` with "Missing required argument: runner"), and for the runner either Node 24 (`^24.22.1 || >=26.12.1`) or Docker (see "Node 24 or Docker").
+
+```bash
+# Start (or reuse) the local runner, compile, load, print the trigger URLs, exit:
+dcupl workflow dev dcupl/workflows/my-workflow.workflow-v3.json --once
+
+# Full run: the first request trigger (else the only cron trigger); the body as with `workflow run`
+dcupl workflow run my-workflow --local --body '{"mode":"full"}'
+dcupl workflow run my-workflow --local --input body.json
+dcupl workflow run my-workflow --local --trigger <triggerNodeId>          # pick a trigger (request or cron)
+dcupl workflow run my-workflow --local --node <nodeId> --body '{"main":[{"json":{}}]}'   # one node
+
+dcupl workflow local status   # the runner (mode, version, URL) and each loaded workflow with its expiry
+dcupl workflow local stop     # stop the runner; its workflows load again on the next start
+```
+
+- **`dev` without `--once` keeps watching** the file until Ctrl+C: right in the user's terminal, wrong in a tool call that waits for it to return. From a tool call, run `dev … --once` after each edit (or start the watching `dev` in the background). Either way **the runner keeps running after `dev` ends**, until `dcupl workflow local stop`.
+- **What `dev` prints:** `✓ loaded <key> (v <v>) into the local runner, expires <date>`, then one line per trigger: `<METHOD> http://127.0.0.1:3099/v3/workflow/<key>/<path>   (or: dcupl workflow run <key> --local --trigger <nodeId>)` (the trigger's first method), or for a cron trigger `cron <nodeId> (<cronTime>)   run now: …`. `--json` returns `{ key, v, expiresAt, runnerVersion, anonymous, reporting, triggers }`. A file that doesn't parse or a compile that fails (the validation errors are listed per node) is only a warning while `dev` watches: the last good version stays loaded. With `--once` it fails the command.
+- **`--var name=value`** (repeatable) on `dev` overrides a workflow variable for this compile, as a deploy override does.
+- **`run --local` never starts a runner.** `WORKFLOW_LOCAL_NOT_RUNNING` → run `dcupl workflow dev <file>` first. `WORKFLOW_NOT_FOUND` lists the keys the runner holds.
+- **The key:** `dev` loads `<projectId>-<key>` logged in and `anonymous-<key>` anonymously. `run --local` takes that full key, or the bare template key while only one loaded workflow has it (both loads of the same template → pass the full key).
+
+### Logged in or anonymous
+
+`dev` compiles **logged in** when the CLI resolves a `projectId` and an `apiKey` (`dcupl config set`, `DCUPL_PROJECT_ID` / `DCUPL_API_KEY`, or a `.env` file), and **anonymously** otherwise, printing `anonymous compile: no project variables, runs not reported`.
+
+| | Logged in | Anonymous (no account) |
+|---|---|---|
+| Loaded as | `<projectId>-<key>` | `anonymous-<key>` |
+| Variables | `--var` > project variables (Global Workflow Variables) > the template's own | `--var` > the template's own |
+| Runtime limits | the project's | the defaults |
+| Runs | reported to console-api: `dcupl workflow local history [<key>]` lists them | not reported: `local history` lists the runner's own history, which is gone after a stop |
+
+Anonymous compiles are rate-limited per IP address. A workflow that reads `{{variables.x}}` from the project needs a logged-in compile, or `--var x=…`. Nodes that read a dcupl project (`dcupl-files`, `dcupl-api`, and a `dcupl-instance` without `loaderFetchOptions.baseUrl`) still compile anonymously, with a `NODE_NEEDS_PROJECT` warning. Compiling logged in fixes that for `dcupl-files` and `dcupl-instance`, but not for `dcupl-api`, which never runs locally (see below), even though the warning text says it would.
+
+### Node 24 or Docker
+
+By default the runner is an npm install that runs on the CLI's own Node, which must be `^24.22.1 || >=26.12.1`. On an older Node, `dev` and `local start` fail with `WORKFLOW_LOCAL_NODE_TOO_OLD`. On a platform without a prebuilt script sandbox (an Intel Mac, for one) they fail with `WORKFLOW_LOCAL_PLATFORM_UNSUPPORTED`. Both errors name the fix:
+
+```bash
+dcupl workflow local start --docker               # the runner image in Docker: no Node 24 needed
+dcupl workflow local start --node /path/to/node   # npm mode on another Node 24 binary
+```
+
+`dev` reuses whichever runner runs and starts the npm one when none does, so **start Docker mode first**, then run `dev`. The runner listens on `127.0.0.1:3099` (`local start --port <port>` for another port). Its version follows the hosted runners. If they differ, `dev` warns `RUNNER_VERSION_MISMATCH` with the `dcupl workflow local start --version <v>` that matches them (logged in, `--match-runner <runnerUid>` takes the version of one of the project's runners).
+
+### What differs from a hosted runner
+
+- **`localhost` works locally and is blocked hosted.** A node that calls `localhost`, `127.0.0.1`, `[::1]` or `host.docker.internal`, or an address in the local network, runs locally, but hosted runners block those calls (cloud metadata endpoints stay blocked locally too). For the loopback names, `dev` and `deploy` both warn: "These nodes call this machine; that works locally and is blocked on hosted runners". **Under Docker, `localhost` is the container itself:** reach a service on this machine at `http://host.docker.internal:<port>`.
+- **Secured triggers run without their key.** `run --local` authenticates with the local runner's own manager key, so a trigger with `auth` runs with no setup. To check the trigger's auth the way a deployed runner does, pass `--api-key <key>`: a wrong key answers 403, and that run keeps no data trace (no node data in the trace). Calling a trigger URL yourself (`curl`) needs the key in the `api-key` header: the local runner reads keys from headers only, never from the query string.
+- **A compile expires after 7 days.** A running `dev` compiles again 24 h before that. After expiry `run --local` fails with "The local compile of … expired" and the workflow's crons stop. Run `dcupl workflow dev <file>` to renew it. `local status` shows each expiry.
+- **Crons tick while the runner runs**, and that includes the time after `dev` has ended. Run a cron now with `run --local --trigger <cronNodeId>` (a cron run takes no body, so `--body` is ignored with a warning).
+- **`dcupl-api` nodes never run locally, logged in or not.** The local runner has no console-api credentials of its own (no `DCUPL_SETUP_URL`; a logged-in compile's runs are reported with a token that comes with the compile, which this node can't use), so the node sends an error item to its `error` output: "The runner has no console-api credentials — the dcupl API node only works on a runner connected to dcupl (DCUPL_SETUP_URL)". Mail, run digests and run lists need a hosted runner.
+- **Open triggers are reachable by every user of this machine.** A request trigger without `auth` on `127.0.0.1` answers anyone logged in to the machine, as any localhost server does. On a shared machine, give the trigger `auth` or stop the runner when you are done.
+
+### Console workflows: pull → dev → deploy → push
+
+A workflow built in the console is a project file like any other. To work on it locally:
+
+```bash
+dcupl files pull                                              # the console copy → dcupl/workflows/<key>.workflow-v3.json
+dcupl workflow dev dcupl/workflows/<key>.workflow-v3.json     # iterate locally (logged in: project variables, runs reported)
+dcupl workflow deploy --file dcupl/workflows/<key>.workflow-v3.json --runner <runnerUid>
+dcupl files push                                              # sync the file back to the console
+```
+
+`deploy` ships the local file but does not sync it, so without the final `push` the console keeps showing the old version.
+
+### Runner housekeeping
+
+```bash
+dcupl workflow local                    # = local status
+dcupl workflow local logs -n 200        # the runner's log (npm: runner.log; Docker: docker logs)
+dcupl workflow local history [<key>]    # past local runs, newest first (--limit, default 50)
+dcupl workflow local stop               # stop; identity and workflows stay in ~/.dcupl/workflow-runner/
 ```
 
 ---
@@ -591,8 +674,9 @@ A failed run answers 504 (timeout), 507 (memory) or 500. A graceful workflow tim
 |---|---|---|
 | Dev runner | `dcupl workflow test` | `test` overwrites the runner's current deployment on every run. Treat as ephemeral. |
 | Production runner | `dcupl workflow deploy` | `deploy` is confirm-gated (`--yes` for CI). Do not point `test` here. |
+| Local runner | `dcupl workflow dev` + `run --local` | Runs on this machine, `127.0.0.1` only; deploys nothing. Not in `runners list`. See "Run locally". |
 
-Always run `dcupl workflow runners list` to confirm UIDs before running `test` or `deploy`. There is no "dry-run" or draft state — every `test` is a live deploy on that runner.
+Always run `dcupl workflow runners list` to confirm UIDs before running `test` or `deploy`. There is no "dry-run" or draft state on a hosted runner — every `test` is a live deploy on that runner.
 
 This table is about *caution*, not a hard binding: `deploy` works to **any** runner, and deploying to a **dev** runner and then re-triggering it with `dcupl workflow run` (see "Debugging a failing run") is the recommended iterate loop — it lets you vary inputs without redeploying. The rule that still holds firm: never point `test` (or a throwaway `deploy`) at a runner serving production.
 
@@ -617,7 +701,8 @@ See `references/cloud-sync.md` for the full file-sync reference.
 - **Using `code` instead of `script`** in a script, response-script or dcupl-instance node config. The field is always `script`.
 - **Setting fields on `response-status` config.** The config must be `{}`. Status is derived from workflow completion. Extra fields don't error — the schema silently **strips** them (Zod `.strip`), so a `statusCode` you add there is dropped with no warning and has no effect. Author it as `{}` so intent is clear.
 - **Pointing `test` at a production runner.** `test` deploys unconditionally. Use a dedicated dev runner.
-- **Running `test` without `--runner`.** Remote test requires a runner UID — there is no local executor.
+- **Running `test` without `--runner`.** `test` always deploys to a runner and needs its UID. To run without one, use `workflow dev` + `workflow run <key> --local` (see "Run locally").
+- **Calling `localhost` from a node and expecting it to work once deployed.** It works in the local runner only; hosted runners block it (`dev` and `deploy` warn). Under Docker, the machine is `host.docker.internal`, not `localhost`.
 - **A fix that "doesn't take" after `deploy --no-wait`.** `deploy`/`test` send the local file's content, so your edits *do* ship, and by default both wait for the runner's hot-swap to confirm (`--swap-timeout`, 30 s). With `--no-wait` that guarantee is gone: a trigger fired immediately after may still hit the previous deployment and reproduce the old error. If a fix seems ignored, drop `--no-wait` or re-trigger before concluding the code is wrong. (Separately, `deploy` does not push to the console — run `dcupl files push` to keep the cloud copy in sync.)
 - **Reaching for bare `csvToJson`/`jsonToCsv` in a script node.** They aren't in the sandbox — use the namespaced `_csv.toJSON` / `_csv.fromJSON` (see "Authoring node logic").
 - **Confusing the two apiKeys.** `dcupl-files` `auth.apiKey` is a project *workflow* key, not the console UUID in `dcupl.secrets.json`. A 403 on a files node almost always means the wrong key. Prefer `{{variables.dcupl_api_key}}` and the question doesn't arise.
