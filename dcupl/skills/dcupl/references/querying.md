@@ -358,12 +358,13 @@ The daemon wraps this into a full query group automatically.
 | `in` | value is an array; matches if the attribute equals any entry; dates: ISO 8601 string or epoch ms, else error. | `{"operator":"in","attribute":"status","value":["active","paused"]}` |
 | `find` | plain string = exact whole value; "/…/" = JS regex (flags via options.regexFlags); object = property match. | `{"operator":"find","attribute":"name","value":"/^Sneaker/"}` |
 | `gt` | greater than value; a number, strings compare lexically; dates: ISO 8601 string or epoch ms, else error. | `{"operator":"gt","attribute":"price","value":100}` |
-| `gte` | greater than or equal to value; a number; dates: ISO 8601 string or epoch ms, else error. | `{"operator":"gte","attribute":"price","value":100}` |
+| `gte` | at least value; a number, strings compare lexically; dates: ISO 8601 string or epoch ms, else error. | `{"operator":"gte","attribute":"price","value":100}` |
 | `lt` | less than value; a number, strings compare lexically; dates: ISO 8601 string or epoch ms, else error. | `{"operator":"lt","attribute":"price","value":100}` |
-| `lte` | less than or equal to value; a number; dates: ISO 8601 string or epoch ms, else error. | `{"operator":"lte","attribute":"price","value":100}` |
+| `lte` | at most value; a number, strings compare lexically; dates: ISO 8601 string or epoch ms, else error. | `{"operator":"lte","attribute":"price","value":100}` |
 | `typeof` | JS type of the attribute equals value, e.g. "string", "number", "boolean", "object". | `{"operator":"typeof","attribute":"x","value":"string"}` |
 | `isTruthy` | value true = non-empty; false = null, undefined, "" or 0 (the null/empty filter). | `{"operator":"isTruthy","attribute":"x","value":true}` |
 | `size` | array (or string) length equals value, a number. | `{"operator":"size","attribute":"tags","value":3}` |
+| `search` | full text; every word of value (a string) in attribute or options.attributes; no case, accents, HTML. | |
 <!-- operator-semantics:end -->
 
 `gt`/`gte`/`lt`/`lte` compare with JS `<`/`>`: a column typed `string` compares lexically (`"9"` > `"100"`), so type it `int`/`float` first (see "numeric-types gotcha" above). On a `date` attribute, `eq`, `in` and the four comparisons take an ISO 8601 date (`"2023-01-31"`, midnight UTC), a date-time with `Z` or an offset (`"2023-01-31T12:30:00Z"`, `"2023-01-31T12:30:00+02:00"`) or epoch milliseconds as a number (`1675168200000`). An ISO date-time without a zone is read as UTC. Any other string (`"31.01.2023"`, `"2023"`, `""`, `"2023-01-31 12:30:00"` with a space) is an `InvalidDateValue` error that names the accepted forms, and one bad entry fails the whole `in` list. `find` matches a plain ISO string but never errors. Limit: a data *cell* written as a date-time without a zone (`"2023-01-31T10:00:00"`) is read as local time, so on a host outside UTC the same string in a query misses that row (dcupl/dcupl#528). `in` needs SDK 2.x.
