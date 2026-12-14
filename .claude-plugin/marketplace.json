@@ -10,7 +10,7 @@
     {
       "name": "dcupl",
       "source": "./dcupl",
-      "description": "Skills for the dcupl ecosystem — data model authoring, app-loader configs (dcupl.lc.json), workflow templates, querying via the dcupl app daemon, project scaffolding, credential config, and cloud file sync.",
+      "description": "Skills for the dcupl ecosystem — data model authoring, app-loader configs (dcupl.lc.json), workflow templates, querying via the dcupl app daemon or a deployed application's MCP tools, project scaffolding, credential config, and cloud file sync.",
       "homepage": "https://docs.dcupl.com",
       "repository": "https://github.com/dcupl/dcupl-plugins",
       "category": "productivity",

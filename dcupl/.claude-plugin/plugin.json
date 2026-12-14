@@ -1,6 +1,6 @@
 {
   "name": "dcupl",
-  "description": "Skills for the dcupl ecosystem — data model authoring, app-loader configs (dcupl.lc.json), workflow templates, querying via the dcupl app daemon, project scaffolding, credential config, and cloud file sync.",
+  "description": "Skills for the dcupl ecosystem — data model authoring, app-loader configs (dcupl.lc.json), workflow templates, querying via the dcupl app daemon or a deployed application's MCP tools, project scaffolding, credential config, and cloud file sync.",
   "author": {
     "name": "Dominik Strasser",
     "email": "dominik.strasser@dcupl.com"

@@ -87,7 +87,7 @@ page is also available as markdown: append `.md` to its URL.
 
 | Plugin | Install | Description |
 | ------ | ------- | ----------- |
-| `dcupl` | `/plugin install dcupl@dcupl-plugins` | Skills for the dcupl ecosystem — data model authoring, app-loader configs (`dcupl.lc.json`), workflow templates, querying via the `dcupl app` daemon, project scaffolding, credential config, and cloud file sync. |
+| `dcupl` | `/plugin install dcupl@dcupl-plugins` | Skills for the dcupl ecosystem — data model authoring, app-loader configs (`dcupl.lc.json`), workflow templates, querying via the `dcupl app` daemon or a deployed application's MCP tools, project scaffolding, credential config, and cloud file sync. |
 
 ## Feedback
 
