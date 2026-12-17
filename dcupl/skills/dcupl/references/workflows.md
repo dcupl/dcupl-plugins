@@ -690,7 +690,7 @@ Anonymous compiles are rate-limited per IP address. A workflow that reads `{{var
 
 ### Node 24 or Docker
 
-By default the runner is an npm install that runs on the CLI's own Node, which is `^24.22.1 || >=26.12.1` (on an older Node no `dcupl` command starts at all: upgrade Node). On a platform without a prebuilt script sandbox (an Intel Mac, Windows on Arm, a Node under Rosetta) `dev` and `local start` fail with `WORKFLOW_LOCAL_PLATFORM_UNSUPPORTED`, which names the fix. `--node <path>` runs the runner on another Node binary, which must be in the same range (else `WORKFLOW_LOCAL_NODE_TOO_OLD`):
+By default the runner is an npm install that runs on the CLI's own Node, which is `^24.22.1 || >=26.12.1` (on an older Node no `dcupl` command starts at all: upgrade Node). On a platform without a prebuilt script sandbox (an Intel Mac, Windows on Arm, a Node under Rosetta) npm mode tries to compile isolated-vm from source when it installs the runner, which usually fails: use Docker there. `--node <path>` runs the runner on another Node binary, which must be in the same range (else `WORKFLOW_LOCAL_NODE_TOO_OLD`):
 
 ```bash
 dcupl workflow local start --docker               # the runner image in Docker (any platform)
@@ -731,6 +731,8 @@ dcupl workflow local stop               # stop; identity and workflows stay in ~
 ```
 
 ### The Console and the local runner
+
+**Limited preview:** running workflows from the Console in the local runner is enabled only for some projects. The CLI commands in this section work without it; don't promise the user the Console side.
 
 `dcupl workflow local pair` prints the link that pairs the dcupl Console in the user's browser with this machine's local runner (`--open` opens it, `--print` writes only the link, `--console <url>` for another console). The link holds the runner's key: give it to the user only, never into a log or an issue. The runner accepts `https://console.dcupl.com` and `https://dev.console.dcupl.com`; for another console origin (a local console on `http://localhost:4200`, say), restart it with `dcupl workflow local start --console-origin <origin>` (repeatable). `pair` warns with that command when the running runner doesn't allow the console.
 
