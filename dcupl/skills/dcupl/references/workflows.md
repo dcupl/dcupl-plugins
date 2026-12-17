@@ -41,10 +41,15 @@ These make a workflow legible to the user and to whoever maintains it next. None
 | `data-mapper` | `DataMapperStepConfig` | `dcupl schemas get DataMapperStepConfig --example` | Field-mapping: origin→target mappings, optional model. |
 | `dcupl-instance` | `DcuplInstanceStepConfig` | `dcupl schemas get DcuplInstanceStepConfig` | Loads a dcupl instance for in-workflow querying. |
 | `dcupl-files` | `DcuplFilesStepConfig` | `dcupl schemas get DcuplFilesStepConfig` | Read/write files in dcupl cloud storage. |
-| `dcupl-api` | `DcuplApiStepConfig` | *not in `dcupl schemas` yet* — see below | Calls the dcupl console API with the runner's own credentials: send mail, fetch a run digest, list recent runs. |
+| `dcupl-api` | `DcuplApiStepConfig` | `dcupl schemas get DcuplApiStepConfig --example` (CLI ≥ 2.3.2) | Calls the dcupl console API with the runner's own credentials: send mail, fetch a run digest, list recent runs. |
 | `s3-files` | `S3FilesStepConfig` | `dcupl schemas get S3FilesStepConfig` | Read/write objects in an S3 bucket. |
 | `azure-files` | `AzureFilesStepConfig` | `dcupl schemas get AzureFilesStepConfig` | Read/write blobs in Azure storage. |
 | `git-files` | `GitFilesStepConfig` | `dcupl schemas get GitFilesStepConfig` | Read/write files in a git repository. |
+| `sharepoint-files` | `SharepointFilesStepConfig` | `dcupl schemas get SharepointFilesStepConfig --example` (CLI ≥ 2.3.2) | Read/write/delete/move/copy files in a SharePoint document library over Microsoft Graph, with the customer's Entra app. Reads parse JSON, CSV and Excel into rows. |
+| `validate` | `ValidateStepConfig` | `dcupl schemas get ValidateStepConfig --example` (CLI ≥ 2.3.2) | Checks every item against one of the project's models: valid items on `main`, invalid ones on `invalid` with `errors[]`. |
+| `diff` | `DiffStepConfig` | `dcupl schemas get DiffStepConfig --example` (CLI ≥ 2.3.2) | Compares the items with one file of a files version by key: `added` / `changed` / `removed` / `unchanged`, counts on `main`. |
+| `rest-api` | `RestApiStepConfig` | `dcupl schemas get RestApiStepConfig --example` (CLI ≥ 2.3.2) | Queries a REST API instance already deployed on an app runner (query, facets, aggregate, scripted endpoint, …), one call per item. |
+| `run-workflow` | `RunWorkflowStepConfig` | `dcupl schemas get RunWorkflowStepConfig --example` (CLI ≥ 2.3.1) | Calls another workflow of the project on the same runner through one of its request triggers, once per item, in-process. |
 | `response-script` | `ResponseScriptConfig` | `dcupl schemas get ResponseScriptConfig --example` | Code shaping the HTTP response. Config field is **`script`** (a string of code), plus an optional `headers` map. |
 | `response-status` | `ResponseStatusConfig` | `dcupl schemas get ResponseStatusConfig` | Derive HTTP status from workflow completion state. **Config is an empty object `{}`** — no fields. |
 
@@ -54,6 +59,9 @@ To see the discriminated-union of all node shapes in one place: `dcupl schemas g
 > - `script`, `response-script` and `dcupl-instance` nodes: the code field is **`script`**, NOT `code`.
 > - `response-status` nodes: `config` must be `{}` — the HTTP status is derived from completion state; there are no configurable fields.
 > - `trigger-cron`: `cronTime` (not `cron`, not `expression`) + optional `timezone`.
+> - `trigger-request`: don't use the paths `/validate` (POST) or `/status` (GET). The runner's own routes answer them first, so the workflow never runs and nothing warns you.
+
+The five newest nodes (`run-workflow`, `rest-api`, `validate`, `diff`, `sharepoint-files`) have their own section below: "The newer nodes".
 
 ---
 
@@ -339,10 +347,164 @@ pipeline; reporting rules only fire on run events (`run-failed`,
 `run-completed`, `workflow-recovered`). The console ships "Daily digest to mail"
 and "Daily digest to Slack" templates — start from one of those.
 
-**The per-node schema is not in `dcupl schemas` yet.** The CLI's schema registry
-is hand-maintained and has no `DcuplApiStepConfig` entry, so
-`dcupl schemas get DcuplApiStepConfig` fails. Until the CLI adds that entry, author
-from the table above or copy a deployed workflow.
+**Schema:** `dcupl schemas get DcuplApiStepConfig --example` from CLI 2.3.2 on.
+On an older CLI it fails ("unknown schema"): author from the table above or copy a
+deployed workflow.
+
+### The newer nodes — `run-workflow`, `rest-api`, `validate`, `diff`, `sharepoint-files`
+
+These nodes replace work that used to need a script or a hand-built `request` node.
+`dcupl schemas get <Config> --example` lists every field (CLI ≥ 2.3.2; `run-workflow`
+since 2.3.1). On an older CLI, author from the tables below. Each node's ports
+come first, because most authoring mistakes are unwired ports.
+
+Credentials work the same on `validate`, `diff` and `rest-api`: `auth.apiKey` takes
+`{{variables.dcupl_api_key}}` (or an api-key document id), like `dcupl-files`
+(see "`auth.apiKey` — prefer the seeded project variable" above).
+
+#### `run-workflow` — call another workflow
+
+Calls a workflow of the **same project on the same runner** through one of its
+`trigger-request` nodes, once per input item. The call runs inside the runner, with
+no HTTP, no trigger auth and no SSRF guard.
+
+| Field | Meaning |
+|---|---|
+| `workflow.key` | Deployed key of the called workflow: `<projectId>-<template key>`. |
+| `trigger.nodeId` | The id of the called workflow's `trigger-request` node. |
+| `mode` | `wait` (default): the output is the called run's response. `async`: the output is the job id. |
+| `method` | Default `POST` when the trigger accepts it. |
+| `body`, `query` | JSON object strings, templated per item. |
+| `concurrency` | Calls at once, 1–20 (default 4). |
+| `continueOnFailure` | Default `false`: after the first failed call, the remaining items go to `error` without being called. |
+
+Ports: `main` carries `{ workflowKey, executionId, status: "completed", statusCode, data }`.
+`data` is what an HTTP caller would get back. `error` carries refused calls, failed
+runs and loop-guard hits (508: a call back into the chain, or more than 5 levels deep).
+
+```json
+{ "workflow": { "key": "<projectId>-validate-products" }, "trigger": { "nodeId": "trigger" },
+  "mode": "wait", "method": "POST", "body": "{{$json}}", "concurrency": 2, "continueOnFailure": true }
+```
+
+- **Pass a whole item as `"body": "{{$json}}"`.** A per-field placeholder such as
+  `{"products": {{$json.products}}}` turns an array or object into `[object Object]`,
+  which is invalid JSON. Shape the item in a script before the node.
+- Deploy the called workflow to the same runner first. The caller's remaining time
+  budget caps the called run, and each call adds a few seconds of start-up.
+  Keep `workflowTimeout` in mind when you chain calls.
+
+#### `rest-api` — query a deployed REST API instance
+
+Queries a REST API instance that is **already deployed on an app runner**: one HTTP
+round trip per item. `dcupl-instance` would instead load the whole app on every run.
+
+| Field | Meaning |
+|---|---|
+| `instance.key` | The instance key the app runner serves: `<projectId>-<template key>`. |
+| `instance.baseUrl` | The app runner's URL. `instance.uid` / `runnerUid` are used only by the designer. |
+| `auth.apiKey` | Optional. Leave out `auth` for an instance without an api key. |
+| `operation` | `query`, `facets`, `facet`, `aggregate`, `pivot`, `suggest`, `metadata` or `endpoint`. |
+| `payload` | The request body as a JSON object string, templated per item, e.g. `{{request.query.x}}` or `{{$json.x}}`. |
+| `endpoint` | `{ path, method: "GET" \| "POST" }`, for `operation: "endpoint"` (a scripted endpoint). A GET sends the payload's fields as query parameters. |
+
+Ports: `main` carries `{ operation, statusCode, data }`, where `data` is the instance's answer.
+The failure ports are `permission-denied` (401/403), `not-found` (404),
+`timeout` and `error`. **A wrong `instance.key` lands on `permission-denied`
+(403), not on `not-found`.**
+
+```json
+{ "instance": { "key": "<projectId>-articles", "baseUrl": "https://<app-runner-url>" },
+  "operation": "query",
+  "payload": "{ \"modelKey\": \"Article\", \"queries\": [{ \"attribute\": \"category\", \"operator\": \"eq\", \"value\": \"{{request.query.category}}\" }], \"count\": 20 }" }
+```
+
+#### `validate` — check items against a project model
+
+Reads the project's model files (`*.dcupl.json`) from a files version and checks every
+item against one model. It checks the key, unknown attributes, types, required and
+null values, and validators. It does not check references.
+
+| Field | Meaning |
+|---|---|
+| `auth.apiKey` | Key that can read the project files. |
+| `version` | Files version the models are read from. **Default `draft`.** |
+| `model` | The model's `key` (inside the definition, not the file name). |
+| `maxInvalidPercent` | 0–100, optional. When more than this share is invalid, **every** item goes to `error`. |
+
+Ports: `main` carries the valid items unchanged. `invalid` carries each invalid item
+plus `errors: [{ attribute, type, message }]`. `error` is used when the model can't be
+loaded or the threshold is passed. **`invalid` is not a data port:** if no edge
+leaves it, its items go to `error` and fail the run. Wire it.
+
+```json
+{ "auth": { "apiKey": "{{variables.dcupl_api_key}}" }, "version": "{{variables.dcupl_version}}",
+  "model": "Product", "maxInvalidPercent": 25 }
+```
+
+#### `diff` — compare items with a stored file
+
+Reads **one file** (JSON array of objects, or CSV) from a files version once per run,
+and sorts the incoming items against it by key.
+
+| Field | Meaning |
+|---|---|
+| `auth.apiKey` | Key that can read the file. |
+| `version` | Files version. **Default `production`** (note: `validate` defaults to `draft`). |
+| `path` | The file, e.g. `data/products.json`. |
+| `format` | `auto` (CSV for `.csv`, JSON otherwise), `json` or `csv`. |
+| `key` | One or more key attributes (an array). Several make a composite key. |
+| `compare` / `ignore` | Attributes to compare (default: all) / never compare, e.g. `["updatedAt"]`. |
+| `ifMissing` | `error` (default) or `empty`: a missing file counts as empty, so every item is `added`. |
+| `changesField` | Attribute a changed item carries its changes in (default `changes`). |
+
+Ports: `main` always carries one summary item: `{ added, changed, removed, unchanged,
+errors, inputItems, fileItems, identical, path, version }`. `added`, `changed`
+(the item plus `changes: [{ attribute, before, after }]`), `removed` (the file's item)
+and `unchanged` are **data ports**, so they may stay unconnected. `error` carries items
+with a missing or duplicate key.
+
+```json
+{ "auth": { "apiKey": "{{variables.dcupl_api_key}}" }, "version": "{{variables.dcupl_version}}",
+  "path": "data/products.json", "key": ["key"], "ignore": ["updatedAt"] }
+```
+
+- `path`, `version` and `auth.apiKey` are resolved **once per run, without an item**.
+  `{{variables.x}}`, `{{request.x}}` and `{{$state.x}}` work there. `{{$json.x}}` fails the node.
+- Values compare strictly (`1` ≠ `"1"`). CSV values are text, so numeric input
+  against a CSV file reports numeric attributes as changed.
+- Typical pipeline: `validate` (`main`) → `diff` → check `identical` on the summary →
+  publish only when something changed.
+
+#### `sharepoint-files` — files in a SharePoint library
+
+Uses the same `files[]` contract as `dcupl-files` (actions `read`, `write`, `delete`,
+`move`, `copy`; result `{ files: [...], ok }`), against a SharePoint document library
+over Microsoft Graph.
+
+| Field | Meaning |
+|---|---|
+| `auth.tenantId`, `auth.clientId`, `auth.clientSecret` | The customer's Entra app (client credentials, ideally granted `Sites.Selected` on the one site). Use project variables, e.g. `{{variables.sharepoint_client_secret}}`. Don't rename these fields: console-api encrypts and redacts them by name. |
+| `siteUrl` | e.g. `https://contoso.sharepoint.com/sites/data`. Not needed when every entry is a `read` by `shareUrl`. |
+| `library` | Document library name. Default: the site's default library. |
+| `files[]` | `read`: `path` or `shareUrl`, plus `format` (`auto`, `json`, `csv`, `text`, `xlsx`), `csv`, `xlsx` (`sheets`, `range`, `headerRow`, `values`, `dates`), `maxRows`, `batchSize`. `write`: `path`, `content`. `delete`: `path`. `move` / `copy`: `from`, `to`. |
+
+Ports: `main`, `not-found` (404), `permission-denied` (401/403, or the token
+request was refused), `already-exists` (409, on move/copy) and `error`.
+
+```json
+{ "auth": { "tenantId": "{{variables.sharepoint_tenant_id}}", "clientId": "{{variables.sharepoint_client_id}}",
+            "clientSecret": "{{variables.sharepoint_client_secret}}" },
+  "siteUrl": "{{variables.sharepoint_site_url}}",
+  "files": [ { "action": "read", "path": "imports/partners.xlsx", "format": "auto",
+               "xlsx": { "sheets": "first", "headerRow": 1, "values": "typed", "dates": "iso" }, "maxRows": 5000 } ] }
+```
+
+- **Paths are relative to the library root**, including any top folder you see in
+  the browser (e.g. `dcupl/Imports/x.xlsx`, not `Imports/x.xlsx`). A wrong path answers
+  `itemNotFound` on `not-found`.
+- An Excel read's `data` is `{ sheets: { <name>: { headers, rows, rowCount } }, sheetNames }`,
+  not a flat row array: read `files[0].data.sheets[files[0].data.sheetNames[0]].rows`.
 
 ### Worked skeleton — read a CSV, transform, write a variant
 
