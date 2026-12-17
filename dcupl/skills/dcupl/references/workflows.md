@@ -652,7 +652,7 @@ dcupl workflow undeploy --id <workflowUid> --yes
 
 A v3 workflow also runs on this machine, with no runner to deploy to. `dcupl workflow dev <file>` compiles the template through console-api (the same compile a deploy does), loads it into a **local workflow runner** on `127.0.0.1`, and loads it again on every save of the file. `dcupl workflow run <key> --local` runs it there and prints what `workflow run` prints: the execution id, the per-node trace and the response body (`--json`: the trace plus `response`; see "Reading a trace"). console-api is not called for the run. Use it to build and debug a workflow before deploying it, and when the user has no dcupl account (no account → an anonymous compile, below). Deploy with steps 3–6 above once it works.
 
-**Needs** CLI 3.0.0 or newer (an older CLI answers `workflow dev` with "Did you mean …?" and `run --local` with "Missing required argument: runner"), and for the runner either Node 24 (`^24.22.1 || >=26.12.1`) or Docker (see "Node 24 or Docker").
+**Needs** CLI 3.0.0 or newer (an older CLI answers `workflow dev` with "Did you mean …?" and `run --local` with "Missing required argument: runner"), which itself runs only on Node `^24.22.1 || >=26.12.1`; the runner runs on that Node, or in Docker (see "Node 24 or Docker").
 
 ```bash
 # Start (or reuse) the local runner, compile, load, print the trigger URLs, exit:
@@ -671,6 +671,7 @@ dcupl workflow local stop     # stop the runner; its workflows load again on the
 - **`dev` without `--once` keeps watching** the file until Ctrl+C: right in the user's terminal, wrong in a tool call that waits for it to return. From a tool call, run `dev … --once` after each edit (or start the watching `dev` in the background). Either way **the runner keeps running after `dev` ends**, until `dcupl workflow local stop`.
 - **What `dev` prints:** `✓ loaded <key> (v <v>) into the local runner, expires <date>`, then one line per trigger: `<METHOD> http://127.0.0.1:3099/v3/workflow/<key>/<path>   (or: dcupl workflow run <key> --local --trigger <nodeId>)` (the trigger's first method), or for a cron trigger `cron <nodeId> (<cronTime>)   run now: …`. `--json` returns `{ key, v, expiresAt, runnerVersion, anonymous, reporting, triggers }`. A file that doesn't parse or a compile that fails (the validation errors are listed per node) is only a warning while `dev` watches: the last good version stays loaded. With `--once` it fails the command.
 - **`--var name=value`** (repeatable) on `dev` overrides a workflow variable for this compile, as a deploy override does.
+- **`dev --draft <key>`** loads the workflow the user edits on the Console canvas instead of a file: the saved draft `workflows/<key>.workflow-v3.json` from the files API, loaded again whenever the Console saves it (checked every 3 s; `--interval <d>`, at least `1s`; `--files-version <v>`, default `draft`). It needs a logged-in project with a CLI API key: with a scoped key it stops at the first check (`--once` still loads the draft once).
 - **`run --local` never starts a runner.** `WORKFLOW_LOCAL_NOT_RUNNING` → run `dcupl workflow dev <file>` first. `WORKFLOW_NOT_FOUND` lists the keys the runner holds.
 - **The key:** `dev` loads `<projectId>-<key>` logged in and `anonymous-<key>` anonymously. `run --local` takes that full key, or the bare template key while only one loaded workflow has it (both loads of the same template → pass the full key).
 
@@ -689,21 +690,21 @@ Anonymous compiles are rate-limited per IP address. A workflow that reads `{{var
 
 ### Node 24 or Docker
 
-By default the runner is an npm install that runs on the CLI's own Node, which must be `^24.22.1 || >=26.12.1`. On an older Node, `dev` and `local start` fail with `WORKFLOW_LOCAL_NODE_TOO_OLD`. On a platform without a prebuilt script sandbox (an Intel Mac, for one) they fail with `WORKFLOW_LOCAL_PLATFORM_UNSUPPORTED`. Both errors name the fix:
+By default the runner is an npm install that runs on the CLI's own Node, which is `^24.22.1 || >=26.12.1` (on an older Node no `dcupl` command starts at all: upgrade Node). On a platform without a prebuilt script sandbox (an Intel Mac, Windows on Arm, a Node under Rosetta) `dev` and `local start` fail with `WORKFLOW_LOCAL_PLATFORM_UNSUPPORTED`, which names the fix. `--node <path>` runs the runner on another Node binary, which must be in the same range (else `WORKFLOW_LOCAL_NODE_TOO_OLD`):
 
 ```bash
-dcupl workflow local start --docker               # the runner image in Docker: no Node 24 needed
-dcupl workflow local start --node /path/to/node   # npm mode on another Node 24 binary
+dcupl workflow local start --docker               # the runner image in Docker (any platform)
+dcupl workflow local start --node /path/to/node   # npm mode on another Node binary (^24.22.1 || >=26.12.1)
 ```
 
-`dev` reuses whichever runner runs and starts the npm one when none does, so **start Docker mode first**, then run `dev`. The runner listens on `127.0.0.1:3099` (`local start --port <port>` for another port). Its version follows the hosted runners. If they differ, `dev` warns `RUNNER_VERSION_MISMATCH` with the `dcupl workflow local start --version <v>` that matches them (logged in, `--match-runner <runnerUid>` takes the version of one of the project's runners).
+`dev` reuses whichever runner runs and starts the npm one when none does, so **start Docker mode first**, then run `dev`. A restart (another `--port`, `--version` or `--console-origin`) keeps the running mode; `--docker` / `--no-docker` switch it. The runner listens on `127.0.0.1:3099` (`local start --port <port>` for another port). Its version follows the hosted runners. If they differ, `dev` warns `RUNNER_VERSION_MISMATCH` with the `dcupl workflow local start --version <v>` that matches them (logged in, `--match-runner <runnerUid>` takes the version of one of the project's runners).
 
 ### What differs from a hosted runner
 
 - **`localhost` works locally and is blocked hosted.** A node that calls `localhost`, `127.0.0.1`, `[::1]` or `host.docker.internal`, or an address in the local network, runs locally, but hosted runners block those calls (cloud metadata endpoints stay blocked locally too). For the loopback names, `dev` and `deploy` both warn: "These nodes call this machine; that works locally and is blocked on hosted runners". **Under Docker, `localhost` is the container itself:** reach a service on this machine at `http://host.docker.internal:<port>`.
 - **Secured triggers run without their key.** `run --local` authenticates with the local runner's own manager key, so a trigger with `auth` runs with no setup. To check the trigger's auth the way a deployed runner does, pass `--api-key <key>`: a wrong key answers 403, and that run keeps no data trace (no node data in the trace). Calling a trigger URL yourself (`curl`) needs the key in the `api-key` header: the local runner reads keys from headers only, never from the query string.
 - **A compile expires after 7 days.** A running `dev` compiles again 24 h before that. After expiry `run --local` fails with "The local compile of … expired" and the workflow's crons stop. Run `dcupl workflow dev <file>` to renew it. `local status` shows each expiry.
-- **Crons tick while the runner runs**, and that includes the time after `dev` has ended. Run a cron now with `run --local --trigger <cronNodeId>` (a cron run takes no body, so `--body` is ignored with a warning).
+- **Crons tick while the runner runs**, and that includes the time after `dev` has ended. Run a cron now with `run --local --trigger <cronNodeId>` (a cron run takes no body, so `--body` is ignored, without a warning). Since CLI 3.0.0 `--trigger` works on hosted runs too: `dcupl workflow run <key> --runner <uid> --trigger <cronNodeId>` runs a deployed cron trigger now, as the console's Run now button does, and `--trigger` picks a request trigger other than the first.
 - **`dcupl-api` nodes never run locally, logged in or not.** The local runner has no console-api credentials of its own (no `DCUPL_SETUP_URL`; a logged-in compile's runs are reported with a token that comes with the compile, which this node can't use), so the node sends an error item to its `error` output: "The runner has no console-api credentials — the dcupl API node only works on a runner connected to dcupl (DCUPL_SETUP_URL)". Mail, run digests and run lists need a hosted runner.
 - **Open triggers are reachable by every user of this machine.** A request trigger without `auth` on `127.0.0.1` answers anyone logged in to the machine, as any localhost server does. On a shared machine, give the trigger `auth` or stop the runner when you are done.
 
@@ -728,6 +729,10 @@ dcupl workflow local logs -n 200        # the runner's log (npm: runner.log; Doc
 dcupl workflow local history [<key>]    # past local runs, newest first (--limit, default 50)
 dcupl workflow local stop               # stop; identity and workflows stay in ~/.dcupl/workflow-runner/
 ```
+
+### The Console and the local runner
+
+`dcupl workflow local pair` prints the link that pairs the dcupl Console in the user's browser with this machine's local runner (`--open` opens it, `--print` writes only the link, `--console <url>` for another console). The link holds the runner's key: give it to the user only, never into a log or an issue. The runner accepts `https://console.dcupl.com` and `https://dev.console.dcupl.com`; for another console origin (a local console on `http://localhost:4200`, say), restart it with `dcupl workflow local start --console-origin <origin>` (repeatable). `pair` warns with that command when the running runner doesn't allow the console.
 
 ---
 
